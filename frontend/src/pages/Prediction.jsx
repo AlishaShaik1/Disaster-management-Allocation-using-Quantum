@@ -6,11 +6,13 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 const DISASTER_COLORS = {
   flood: '#3b82f6', earthquake: '#f59e0b', cyclone: '#8b5cf6',
   wildfire: '#ef4444', tsunami: '#06b6d4', landslide: '#84cc16',
+  drought: '#d97706',
 };
 
 const DISASTER_ICONS = {
   flood: '🌊', earthquake: '🔴', cyclone: '🌀',
   wildfire: '🔥', tsunami: '🌊', landslide: '⛰️',
+  drought: '🏜️',
 };
 
 export default function Prediction() {
@@ -30,10 +32,41 @@ export default function Prediction() {
     proximity_to_water: 2,
     vegetation_index: 0.4,
     seismic_activity: 2.1,
+    depth: 10,
     historical_events: 8,
   });
 
   const update = (key, val) => setForm(p => ({ ...p, [key]: val }));
+
+  const handlePasteParse = (e) => {
+    const text = e.target.value;
+    const lines = text.split('\n');
+    const newForm = { ...form };
+    
+    lines.forEach(line => {
+      const parts = line.split(':');
+      if (parts.length === 2) {
+        const key = parts[0].trim().toLowerCase();
+        // Remove non-numeric characters except dots and minus
+        const valStr = parts[1].replace(/[^0-9.-]/g, '');
+        const val = parseFloat(valStr);
+        
+        if (!isNaN(val)) {
+          if (key.includes('temp')) newForm.temperature = val;
+          else if (key.includes('humid')) newForm.humidity = val;
+          else if (key.includes('wind')) newForm.wind_speed = val;
+          else if (key.includes('precip')) newForm.precipitation = val;
+          else if (key.includes('pressure')) newForm.pressure = val;
+          else if (key.includes('elev')) newForm.elevation = val;
+          else if (key.includes('water')) newForm.proximity_to_water = val;
+          else if (key.includes('seismic') || key.includes('mag')) newForm.seismic_activity = val;
+          else if (key.includes('depth')) newForm.depth = val;
+          else if (key.includes('ndvi') || key.includes('vegetation')) newForm.vegetation_index = val;
+        }
+      }
+    });
+    setForm(newForm);
+  };
 
   const handlePredict = async () => {
     setPredictionLoading(true);
@@ -57,6 +90,7 @@ export default function Prediction() {
         proximity_to_water: parseFloat(form.proximity_to_water),
         vegetation_index: parseFloat(form.vegetation_index),
         seismic_activity: parseFloat(form.seismic_activity),
+        depth: parseFloat(form.depth),
         historical_events: parseInt(form.historical_events),
       });
       setPredictionResult(result);
@@ -81,6 +115,19 @@ export default function Prediction() {
         <div className="card">
           <div className="card-header">
             <div className="card-title">🔮 Prediction Parameters</div>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 'var(--space-md)', background: 'rgba(59, 130, 246, 0.05)', padding: '10px', borderRadius: '8px', border: '1px dashed rgba(59, 130, 246, 0.3)' }}>
+            <label className="form-label" style={{ color: 'var(--primary-400)' }}>📋 Quick Paste Data (From ChatGPT)</label>
+            <textarea 
+              className="form-input" 
+              placeholder="Paste text like:&#10;Temp (°C): 44&#10;Humidity (%): 15..."
+              onChange={handlePasteParse}
+              style={{ minHeight: '80px', fontSize: '0.8rem', fontFamily: 'JetBrains Mono', resize: 'vertical' }}
+            />
+            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+              Paste formatted data here to automatically fill the fields below.
+            </div>
           </div>
 
           <div className="form-group">
@@ -122,6 +169,7 @@ export default function Prediction() {
               { key: 'elevation', label: 'Elevation (m)', icon: '⛰️' },
               { key: 'proximity_to_water', label: 'Water Dist (km)', icon: '🌊' },
               { key: 'seismic_activity', label: 'Seismic (mag)', icon: '📡' },
+              { key: 'depth', label: 'Eq Depth (km)', icon: '🌍' },
             ].map(({ key, label, icon }) => (
               <div key={key} className="form-group" style={{ marginBottom: 6 }}>
                 <label className="form-label" style={{ fontSize: '0.7rem' }}>{icon} {label}</label>
@@ -187,12 +235,48 @@ export default function Prediction() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+              
+              {/* Primary Threat Highlight */}
+              {r.predictions.length > 0 && (
+                <div className="card" style={{ 
+                  marginBottom: 'var(--space-lg)', 
+                  border: '2px solid #ef4444',
+                  background: 'rgba(239, 68, 68, 0.05)',
+                  position: 'relative',
+                  overflow: 'hidden'
+                }}>
+                  <div style={{ 
+                    position: 'absolute', top: 0, right: 0, 
+                    background: '#ef4444', color: 'white', 
+                    padding: '4px 12px', fontSize: '0.7rem', 
+                    fontWeight: 800, borderBottomLeftRadius: 8,
+                    letterSpacing: '1px'
+                  }}>
+                    🚨 PRIMARY THREAT
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '8px 0' }}>
+                    <div style={{ fontSize: '3rem' }}>{DISASTER_ICONS[r.predictions[0].disaster_type]}</div>
+                    <div>
+                      <h3 style={{ margin: 0, textTransform: 'uppercase', letterSpacing: '1px' }}>
+                        {r.predictions[0].disaster_type} Detected
+                      </h3>
+                      <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                        This is the highest priority risk based on current conditions.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Prediction Cards */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-md)', marginBottom: 'var(--space-lg)' }}>
-                {r.predictions.map((pred) => (
+                {r.predictions.map((pred, idx) => (
                   <div key={pred.disaster_type} className="card" style={{
                     borderLeft: `3px solid ${DISASTER_COLORS[pred.disaster_type]}`,
+                    opacity: idx === 0 ? 1 : 0.8,
+                    transform: idx === 0 ? 'scale(1.02)' : 'scale(1)',
+                    transition: 'all 0.3s ease',
+                    boxShadow: idx === 0 ? '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)' : 'none'
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                       <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>
